@@ -1,0 +1,33 @@
+name: Diagnose the device script
+on:
+  push:
+    branches: [diag/shells]
+permissions:
+  contents: read
+jobs:
+  code:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: scripts/setup_env.sh linux-ci 
+      - run: |
+          cat > "$RUNNER_TEMP/trial.py" <<'P'
+          import os, subprocess, sys
+          sys.path.insert(0, "scripts")
+          import setup_env
+          e = setup_env.activated("linux-ci", dict(os.environ))
+          bad = 0
+          for c in sys.stdin.read().splitlines():
+              r = subprocess.run(c, shell=True, env=e).returncode
+              print(f"RESULT {r} {c}", flush=True); bad |= r != 0
+          sys.exit(bad)
+          P
+          PYTHONPATH=scripts python3 "$RUNNER_TEMP/trial.py" <<'C'
+          tests/parity/android.sh capability-image-ingestion capability-solidifying-repair capability-click-guided-masking route-measured route-sparse-view capability-relief-reconstruction 2>&1 | grep --line-buffered -E 'DIAG|parity|results'; true
+          C
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shot
+          path: /tmp/shot.png
